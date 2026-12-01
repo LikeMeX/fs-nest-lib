@@ -64,7 +64,7 @@
       "path-to-regexp@>=8.0.0": ">=8.4.0",
       "lodash": ">=4.18.0",
       "@nestjs/core@>=11.0.0 <11.1.18": ">=11.1.18",
-      "protobufjs": ">=7.5.5",
+      "protobufjs": "8.6.6",
       "protobufjs@>=8.0.0 <8.2.0": ">=8.2.0",
       "qs@>=6.11.1 <=6.15.1": ">=6.15.2",
       "brace-expansion@>=5.0.0 <5.0.6": ">=5.0.6",
@@ -121,7 +121,9 @@
       "axios@>=1.15.2 <1.20.0": ">=1.20.0",
       "axios@>=1.17.0 <1.20.0": ">=1.20.0",
       "follow-redirects@>=1.16.0 <1.16.1": ">=1.16.1",
-      "fast-uri@>=3.0.0 <3.1.9": ">=3.1.9"
+      "fast-uri@>=3.0.0 <3.1.9": ">=3.1.9",
+      "brace-expansion": "5.0.12",
+      "protobufjs@8": "8.6.6"
     }
   },
   "scripts": {
@@ -163,6 +165,7 @@
     "@opentelemetry/api": "^1.7.0",
     "@opentelemetry/auto-instrumentations-node": "^0.75.0",
     "@opentelemetry/exporter-trace-otlp-grpc": "^0.217.0",
+    "@opentelemetry/instrumentation": "^0.217.0",
     "@opentelemetry/instrumentation-http": "^0.212.0",
     "@opentelemetry/resources": "^2.5.1",
     "@opentelemetry/sdk-node": "^0.217.0",
