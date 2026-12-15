@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import {
   AckPolicy,
+  type ConnectionOptions,
   connect,
   DeliverPolicy,
   type JetStreamClient,
@@ -292,6 +293,43 @@ export class NatsService implements OnApplicationShutdown {
  * constructor(private readonly nats: NatsService) {}
  * ```
  */
+/**
+ * Options for the service's NATS connection. nats.js gives up after 10 reconnect attempts per server
+ * (2s apart) and then closes the connection for good; the process stays up, so every later publish fails
+ * with CONNECTION_CLOSED until the pod is restarted. A NATS restart longer than that took learn-api down
+ * this way. Reconnect forever instead.
+ */
+export function natsConnectionOptions(url: string): ConnectionOptions {
+  return { servers: url, maxReconnectAttempts: -1, reconnectTimeWait: 2_000 };
+}
+
+/**
+ * Logs the connection's disconnects and reconnects, and exits the process when it closes with an error
+ * (e.g. an authorization failure, which nats.js does not retry), so the orchestrator restarts the
+ * service instead of leaving it up with a dead connection. A close without an error is a drain/close the
+ * app asked for (shutdown) and is left alone.
+ */
+export function watchNatsConnection(
+  nc: NatsConnection,
+  logger: Logger,
+  exit: (code: number) => void = process.exit,
+): void {
+  void (async () => {
+    for await (const status of nc.status()) {
+      if (status.type === 'disconnect' || status.type === 'reconnecting' || status.type === 'error') {
+        logger.warn(`NATS ${status.type}: ${String(status.data)}`);
+      } else if (status.type === 'reconnect') {
+        logger.log(`NATS reconnected to ${String(status.data)}`);
+      }
+    }
+  })();
+  void nc.closed().then((error) => {
+    if (!error) return;
+    logger.error(`NATS connection closed: ${error.message}`, error.stack);
+    exit(1);
+  });
+}
+
 @Global()
 @Module({})
 export class NatsModule implements OnApplicationBootstrap {
@@ -309,7 +347,8 @@ export class NatsModule implements OnApplicationBootstrap {
       provide: NATS_CONNECTION,
       useFactory: async (): Promise<NatsConnection> => {
         const url = process.env.NATS_URL ?? 'nats://localhost:4222';
-        const nc = await connect({ servers: url });
+        const nc = await connect(natsConnectionOptions(url));
+        watchNatsConnection(nc, new Logger(NatsModule.name));
         NatsModule.nc = nc;
         NatsModule.js = nc.jetstream();
         NatsModule.jsm = await nc.jetstreamManager();
