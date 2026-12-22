@@ -60,6 +60,15 @@ export interface SubscribeDurableOptions {
  * Inject this service wherever you need to publish or subscribe to JetStream
  * subjects. It is provided by NatsModule (global, singleton).
  */
+/**
+ * Only the fields needed to diagnose a failed handler. A TypeORM QueryFailedError also carries `query`,
+ * `parameters` and `driverError`, which can hold user data, and pino's default `err` serializer prints them all.
+ */
+export function logSafeError(err: unknown): { type: string; message: string; stack?: string; code?: unknown } {
+  if (!(err instanceof Error)) return { type: typeof err, message: String(err) };
+  return { type: err.name, message: err.message, stack: err.stack, code: (err as { code?: unknown }).code };
+}
+
 export class NatsService implements OnApplicationShutdown {
   private readonly logger = new Logger(NatsService.name);
   private readonly sc = StringCodec();
@@ -136,19 +145,19 @@ export class NatsService implements OnApplicationShutdown {
           if (isTerminal) {
             // ponytail: err goes in the first (object) arg — nestjs-pino drops extra args after the message.
             this.logger.error(
-              { err, subject: msg.subject, deliveryCount },
+              { err: logSafeError(err), subject: msg.subject, deliveryCount },
               `Message on ${msg.subject} failed after ${deliveryCount} deliveries — terminating and routing to DLQ`,
             );
             msg.term();
             await this.routeToDlq(msg.subject, msg.data).catch((dlqErr) => {
               this.logger.error(
-                { err: dlqErr, subject: msg.subject },
+                { err: logSafeError(dlqErr), subject: msg.subject },
                 `Failed to route message to DLQ for ${msg.subject}`,
               );
             });
           } else {
             this.logger.warn(
-              { err, subject: msg.subject, deliveryCount, maxDeliver },
+              { err: logSafeError(err), subject: msg.subject, deliveryCount, maxDeliver },
               `Handler failed for ${msg.subject} (delivery ${deliveryCount}/${maxDeliver}) — nak for redelivery`,
             );
             msg.nak();
@@ -156,7 +165,10 @@ export class NatsService implements OnApplicationShutdown {
         }
       }
     })().catch((err) => {
-      this.logger.error({ err, stream, durable }, `JetStream consumer loop crashed for ${stream}/${durable}`);
+      this.logger.error(
+        { err: logSafeError(err), stream, durable },
+        `JetStream consumer loop crashed for ${stream}/${durable}`,
+      );
     });
   }
 

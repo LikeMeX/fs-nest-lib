@@ -39,7 +39,11 @@ describe('NatsService.subscribeDurable — handler error is logged', () => {
       consumers: { add: async () => undefined },
     };
     const service = new NatsService({} as never, js as never, jsm as never);
-    const boom = new Error('invalid input value for enum assignment_assigntype_enum: "7"');
+    const boom = Object.assign(new Error('invalid input value for enum assignment_assigntype_enum: "7"'), {
+      code: '22P02',
+      parameters: ['user@example.com'],
+      driverError: { detail: 'secret' },
+    });
 
     await service.subscribeDurable({
       stream: 'SKILLMASTER',
@@ -58,12 +62,23 @@ describe('NatsService.subscribeDurable — handler error is logged', () => {
   it('puts err in the first argument when it naks', async () => {
     const { warn, msg, boom } = await runOnce(1, 5);
     expect(msg.nak).toHaveBeenCalled();
-    expect(warn.mock.calls[0][0]).toMatchObject({ err: boom, subject: 'skillmaster.ADD_ASSIGNMENT' });
+    const logged = warn.mock.calls[0][0] as { err: Record<string, unknown>; subject: string };
+    expect(logged).toMatchObject({
+      err: { message: boom.message, code: '22P02' },
+      subject: 'skillmaster.ADD_ASSIGNMENT',
+    });
+    expect(logged.err).not.toHaveProperty('parameters');
+    expect(logged.err).not.toHaveProperty('driverError');
   });
 
   it('puts err in the first argument when it dead-letters', async () => {
     const { error, msg, boom } = await runOnce(5, 5);
     expect(msg.term).toHaveBeenCalled();
-    expect(error.mock.calls[0][0]).toMatchObject({ err: boom, subject: 'skillmaster.ADD_ASSIGNMENT' });
+    const logged = error.mock.calls[0][0] as { err: Record<string, unknown> };
+    expect(logged).toMatchObject({
+      err: { message: boom.message, code: '22P02' },
+      subject: 'skillmaster.ADD_ASSIGNMENT',
+    });
+    expect(logged.err).not.toHaveProperty('parameters');
   });
 });
