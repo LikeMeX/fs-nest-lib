@@ -134,25 +134,29 @@ export class NatsService implements OnApplicationShutdown {
           msg.ack();
         } catch (err) {
           if (isTerminal) {
+            // ponytail: err goes in the first (object) arg — nestjs-pino drops extra args after the message.
             this.logger.error(
+              { err, subject: msg.subject, deliveryCount },
               `Message on ${msg.subject} failed after ${deliveryCount} deliveries — terminating and routing to DLQ`,
-              err,
             );
             msg.term();
             await this.routeToDlq(msg.subject, msg.data).catch((dlqErr) => {
-              this.logger.error(`Failed to route message to DLQ for ${msg.subject}`, dlqErr);
+              this.logger.error(
+                { err: dlqErr, subject: msg.subject },
+                `Failed to route message to DLQ for ${msg.subject}`,
+              );
             });
           } else {
             this.logger.warn(
+              { err, subject: msg.subject, deliveryCount, maxDeliver },
               `Handler failed for ${msg.subject} (delivery ${deliveryCount}/${maxDeliver}) — nak for redelivery`,
-              err,
             );
             msg.nak();
           }
         }
       }
     })().catch((err) => {
-      this.logger.error(`JetStream consumer loop crashed for ${stream}/${durable}`, err);
+      this.logger.error({ err, stream, durable }, `JetStream consumer loop crashed for ${stream}/${durable}`);
     });
   }
 
