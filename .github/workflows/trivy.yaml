@@ -1,0 +1,24 @@
+name: Trivy
+
+# Report-only scan for vulnerable dependencies, committed secrets and misconfigurations.
+# Findings are written to the job summary and never fail the run.
+# To make it a gate, pass `exit-code: '1'` and make the job a required status check.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 1 * * 1-5' # 08:00 Bangkok, weekdays: catches CVEs published against unchanged code
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trivy:
+    uses: LikeMeX/github-reuse-workflow/.github/workflows/trivy.yaml@main
